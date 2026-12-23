@@ -65,16 +65,29 @@ const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.Congenial.
 const $ = id => document.getElementById(id);
 let raw = '';
 try { raw = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
-const isChallenge = raw.startsWith('MC1:');
-const isLevel = raw.startsWith('MD1:');
+const isChallenge = /^MC(1:|2-)/.test(raw);
+const isLevel = /^MD(1:|2-)/.test(raw);
 
 if (isChallenge) {
-  let sender = 'A friend';
+  let sender = 'A friend', reply = false;
   try {
-    const bytes = Uint8Array.from(atob(raw.slice(4)), c => c.charCodeAt(0));
-    sender = String(JSON.parse(new TextDecoder().decode(bytes)).sender || sender).slice(0, 40);
+    const short = raw.startsWith('MC2-');
+    // Short links: letters and digits after MC2-, with one closing 0. Long links: base64 JSON.
+    const text = short ? raw.slice(4, -1).replace(/-/g, '+').replace(/_/g, '/') : raw.slice(4);
+    const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    if (short) {
+      // byte 0 version, byte 1 flags (2 = a result on its way back), then the name: length and UTF-8
+      reply = (bytes[1] & 2) > 0;
+      if (bytes[2] < 128) sender = new TextDecoder().decode(bytes.slice(3, 3 + bytes[2])) || sender;
+      else sender = new TextDecoder().decode(bytes.slice(4, 4 + (bytes[2] & 127) + (bytes[3] << 7))) || sender;
+    } else {
+      const data = JSON.parse(new TextDecoder().decode(bytes));
+      reply = data.reply === true;
+      sender = data.sender || sender;
+    }
+    sender = String(sender).slice(0, 40);
   } catch (e) {}
-  $('info').textContent = sender + ' challenged you to a level!';
+  $('info').textContent = sender + (reply ? ' played your level! See the result.' : ' challenged you to a level!');
 } else if (isLevel) {
   $('info').textContent = 'A friend made a level for you!';
 }
