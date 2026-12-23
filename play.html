@@ -41,6 +41,8 @@ main{padding:12px 24px 74px}h1{font-size:clamp(48px,17vh,84px)}h1 span{display:i
 #info{margin:8px 0 12px;font-size:20px;max-width:none}.row{flex-direction:row;gap:20px}#open{width:260px;font-size:32px}#store{width:220px;font-size:23px}#msg{margin-top:4px}
 .sun{top:42%;width:70vh}.bg{--g:66px}}
 @media (prefers-reduced-motion:reduce){.hills{animation:none}button{transition:none}}
+#snd{position:fixed;z-index:3;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:52px;height:52px;display:grid;place-items:center;background:rgba(255,251,241,.94);border:3px solid #1E1C1B;border-radius:13px 11px 14px 10px}
+#snd svg{width:30px;height:30px}#snd .no{display:none}#snd[aria-pressed=false] .no{display:inline}#snd[aria-pressed=false] .on{display:none}#snd[aria-pressed=false] .spk{opacity:.45}
 </style>
 </head>
 <body>
@@ -51,6 +53,7 @@ main{padding:12px 24px 74px}h1{font-size:clamp(48px,17vh,84px)}h1 span{display:i
 <canvas id="grass"></canvas>
 <div class="grain"></div>
 </div>
+<button id="snd" type="button" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" aria-hidden="true"><path class="spk" d="M4 12.5h5l7-6.5v20l-7-6.5H4z" fill="#1E1C1B" stroke="#1E1C1B"/><path class="on" d="M20.5 12.5a5 5 0 0 1 0 7" stroke="#1E1C1B"/><path class="on" d="M24.5 9a10 10 0 0 1 0 14" stroke="#C8321F"/><path class="no" d="M6 27 26 5" stroke="#C8321F" stroke-width="3.6"/></svg></button>
 <main>
 <h1><span>Mirror</span> <span class="d">Drop</span></h1>
 <p id="info">One tap flips gravity. Reach the gate.</p>
@@ -92,21 +95,70 @@ if (isChallenge) {
   $('info').textContent = 'A friend made a level for you!';
 }
 
+// ---- Music and button sound. Browsers allow sound only after a tap, so the music starts on the first one.
+const sound = (() => {
+  const CLICK = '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';
+  const LOOP = 55.384625, PAD = .15;   // red_sun.mp3 has extra music at both ends, so the loop has no gap
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let on = true, ctx, music, click, starting = false;
+  try { on = localStorage.getItem('sound') !== 'off'; } catch (e) {}
+  const show = () => $('snd').setAttribute('aria-pressed', on);
+  const decode = (c, data) => new Promise((ok, no) => c.decodeAudioData(data, ok, no));
+
+  function wake() {
+    if (!on || !AC) return;
+    try {
+      if (!ctx) {
+        ctx = new AC();
+        decode(ctx, Uint8Array.from(atob(CLICK), c => c.charCodeAt(0)).buffer).then(b => { click = b; }, () => {});
+      }
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    } catch (e) { return; }
+    if (music || starting) return;
+    starting = true;
+    fetch('red_sun.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(d => decode(ctx, d)).then(b => {
+      const s = ctx.createBufferSource();
+      music = ctx.createGain();
+      s.buffer = b; s.loop = true; s.loopStart = PAD; s.loopEnd = PAD + LOOP;
+      music.gain.setValueAtTime(0, ctx.currentTime); music.gain.linearRampToValueAtTime(.4, ctx.currentTime + 1);
+      s.connect(music).connect(ctx.destination); s.start(0, PAD);
+    }).catch(() => { starting = false; });   // no music file: the page works the same, silent
+  }
+  function press() {
+    if (!on || !ctx) return;
+    const play = () => { if (!click) return; const s = ctx.createBufferSource(); s.buffer = click; s.connect(ctx.destination); s.start(); };
+    click ? play() : setTimeout(play, 60);
+  }
+  $('snd').onclick = () => {
+    on = !on; show();
+    try { localStorage.setItem('sound', on ? 'on' : 'off'); } catch (e) {}
+    if (on) { wake(); press(); } else if (ctx) ctx.suspend().catch(() => {});
+  };
+  // Quiet while the game or another app is in front
+  document.addEventListener('visibilitychange', () => { if (ctx) (document.hidden || !on ? ctx.suspend() : ctx.resume()).catch(() => {}); });
+  for (const e of ['pointerup', 'keydown']) document.addEventListener(e, ev => { if (!ev.target.closest || !ev.target.closest('#snd')) wake(); });
+  for (const id of ['open', 'store']) $(id).addEventListener('click', () => { wake(); press(); });
+  show();
+  window._snd = () => ({ on, state: ctx && ctx.state, music: !!music, click: !!click });
+  return { delay: 140 };
+})();
+
 $('open').onclick = () => {
   if (!isChallenge && !isLevel) {
     $('msg').textContent = 'This link has no level in it. Ask your friend to share it again.';
     return;
   }
   $('msg').textContent = 'Opening Mirror Drop...';
-  location.href = (isChallenge ? 'mirrordrop://challenge/' : 'mirrordrop://level/') + encodeURIComponent(raw);
+  const go = (isChallenge ? 'mirrordrop://challenge/' : 'mirrordrop://level/') + encodeURIComponent(raw);
+  setTimeout(() => { location.href = go; }, sound.delay);   // lets the button sound start
   // Still here after a moment: the game isn't installed
   setTimeout(() => {
     if (document.hidden) return;
     $('msg').textContent = 'Game not installed? Tap Get game.';
     location.href = PLAY_STORE;
-  }, 1500);
+  }, 1700);
 };
-$('store').onclick = () => { location.href = PLAY_STORE; };
+$('store').onclick = () => { setTimeout(() => { location.href = PLAY_STORE; }, sound.delay); };
 // ---- Wind, grass and birds
 (() => {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
